@@ -260,19 +260,24 @@ const bars = {
   title: "Столбцы",
   canvas: c2d,
   grad: null, peaks: new Float32Array(BANDS), hold: new Float32Array(BANDS), fall: new Float32Array(BANDS),
+  variants: ["цветные", "чёрно-белые"], variant: 0,
   enter() { this.peaks.fill(0); },
   draw(dt, t) {
+    const mono = this.variant === 1;                               // чёрно-белые: чёрный фон, белые столбцы
     const n = clamp(Math.round(innerWidth / 15), 28, BANDS);
     const margin = W * .035, step = (W - margin * 2) / n, bw = step * .7;
     const hz = H * .75, maxH = H * .67, x = layer.x;
 
-    const bg = main.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#0a0612"); bg.addColorStop(.75, "#160a22"); bg.addColorStop(1, "#080510");
-    main.fillStyle = bg; main.fillRect(0, 0, W, H);
-    const pulse = (.05 + A.bass * .3 + A.beat * .12 * calm) * A.act;   // пол подсвечивается от баса
-    const glow = main.createRadialGradient(W / 2, hz, 0, W / 2, hz, W * .62);
-    glow.addColorStop(0, `rgba(255,70,90,${pulse})`); glow.addColorStop(.5, `rgba(150,40,130,${pulse * .4})`); glow.addColorStop(1, "rgba(60,20,90,0)");
-    main.fillStyle = glow; main.fillRect(0, 0, W, H);
+    if (mono) { main.fillStyle = "#000"; main.fillRect(0, 0, W, H); }
+    else {
+      const bg = main.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#0a0612"); bg.addColorStop(.75, "#160a22"); bg.addColorStop(1, "#080510");
+      main.fillStyle = bg; main.fillRect(0, 0, W, H);
+      const pulse = (.05 + A.bass * .3 + A.beat * .12 * calm) * A.act;   // пол подсвечивается от баса
+      const glow = main.createRadialGradient(W / 2, hz, 0, W / 2, hz, W * .62);
+      glow.addColorStop(0, `rgba(255,70,90,${pulse})`); glow.addColorStop(.5, `rgba(150,40,130,${pulse * .4})`); glow.addColorStop(1, "rgba(60,20,90,0)");
+      main.fillStyle = glow; main.fillRect(0, 0, W, H);
+    }
 
     if (!this.grad) {
       this.grad = x.createLinearGradient(margin, 0, W - margin, 0);
@@ -294,26 +299,29 @@ const bars = {
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = "source-over"; x.globalAlpha = 1;
     x.clearRect(0, 0, W, H);
-    x.fillStyle = this.grad;
+    const fill = mono ? "#ffffff" : this.grad;
+    x.fillStyle = fill;
     x.translate(0, hz); x.fill(path); x.setTransform(1, 0, 0, 1, 0, 0);
 
     // К основанию столбцы темнеют, яркий верх читается издалека
-    const shade = x.createLinearGradient(0, hz - maxH, 0, hz);
-    shade.addColorStop(0, "rgba(22,10,34,0)"); shade.addColorStop(1, "rgba(22,10,34,.62)");
-    x.globalCompositeOperation = "source-atop"; x.fillStyle = shade; x.fillRect(0, 0, W, hz);
+    if (!mono) {
+      const shade = x.createLinearGradient(0, hz - maxH, 0, hz);
+      shade.addColorStop(0, "rgba(22,10,34,0)"); shade.addColorStop(1, "rgba(22,10,34,.62)");
+      x.globalCompositeOperation = "source-atop"; x.fillStyle = shade; x.fillRect(0, 0, W, hz);
+    }
 
     // Отражение на полу
-    x.globalCompositeOperation = "source-over"; x.globalAlpha = .34; x.fillStyle = this.grad;
+    x.globalCompositeOperation = "source-over"; x.globalAlpha = mono ? .22 : .34; x.fillStyle = fill;
     x.setTransform(1, 0, 0, -.36, 0, hz + 4 * dpr); x.fill(path); x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalAlpha = 1;
     const fade = x.createLinearGradient(0, hz, 0, hz + maxH * .36);
     fade.addColorStop(0, "rgba(0,0,0,.1)"); fade.addColorStop(1, "rgba(0,0,0,1)");
     x.globalCompositeOperation = "destination-out"; x.fillStyle = fade; x.fillRect(0, hz, W, H - hz);
 
-    x.globalCompositeOperation = "source-over"; x.fillStyle = "#fff6e6";
+    x.globalCompositeOperation = "source-over"; x.fillStyle = mono ? "#ffffff" : "#fff6e6";
     x.translate(0, hz); x.fill(caps); x.setTransform(1, 0, 0, 1, 0, 0);
 
-    present(.75);
+    present(mono ? .35 : .75);
   },
 };
 

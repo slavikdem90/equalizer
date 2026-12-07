@@ -639,7 +639,7 @@ const light = shaderView({ title: "Свет", frag: FRAG, scale: .7, speed: () =
 
 /* ───────────── Вид 4: космос ───────────── */
 const SPACE = `precision highp float;
-uniform vec2 u_res; uniform float u_t, u_bass, u_mid, u_high, u_beat, u_ring, u_act, u_streak, u_flash;
+uniform vec2 u_res; uniform float u_t, u_bass, u_mid, u_high, u_beat, u_ring, u_act, u_streak, u_flash, u_warp;
 const mat2 ROT = mat2(.8, .6, -.6, .8);
 float hash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 float noise(vec2 p){
@@ -675,7 +675,9 @@ void main(){
     float h = hash(id + seed), h2 = hash(id + seed + 41.7);
     if (h > .62) {
       vec2 q = f - vec2(.25 + .5 * h2, .25 + .5 * fract(h2 * 7.3));
-      q = vec2(dot(q, dir) / (1. + u_streak * 5.5 * depth * depth), dot(q, vec2(-dir.y, dir.x)));   // далёкая звезда точка, вытягивается по мере приближения
+      // звёзды — точки; вытягиваются только при ускорении и только ближе к краям, в центре остаются точками
+      float pull = u_warp * 9. * depth * depth * smoothstep(.12, .6, d);
+      q = vec2(dot(q, dir) / (1. + pull), dot(q, vec2(-dir.y, dir.x)));
       float r = .018 + .022 * fract(h2 * 3.7);
       float star = smoothstep(r, r * .3, length(q));
       float fade = smoothstep(0., .3, depth) * smoothstep(1., .84, depth);
@@ -703,7 +705,7 @@ const space = shaderView({
     jump.flash *= Math.exp(-dt / .22);
   },
   speed: () => clamp((A.act - .05) / .95) * (.1 + 1.05 * A.energy + A.beat * .35 * calm) + jump.boost * jump.boost * 2.4 * calm,   // без звука полёт стоит
-  extra: () => ({ flash: jump.flash * calm }),
+  extra: () => ({ flash: jump.flash * calm, warp: jump.boost * jump.boost * calm }),
 });
 
 /* ───────────── Вид 7: огонь ───────────── */

@@ -1713,6 +1713,8 @@ const paint = {
       const at = [rnd(.14, .86), rnd(.16, .84)], bass = A.bass * A.act;
       if (this.turn % 5 === 0) this.pour(at, [-2, -2, -2], 1, .016, 60 + bass * 90);   // белила освежают холст
       else this.pour(at, PIGMENTS[this.turn % PIGMENTS.length], .55 + bass * .85, rnd(.003, .007) * (1 + bass), (60 + bass * 130) * calm);
+      const splash = Math.round((this.loudNow || 0) * 3);   // на громком удар выплёскивает сразу несколько пятен
+      for (let i = 0; i < splash; i++) this.pour([rnd(.08, .92), rnd(.1, .9)], PIGMENTS[Math.floor(Math.random() * PIGMENTS.length)], .8 + bass, rnd(.003, .008), (50 + bass * 90) * calm);
       if (bass > .28) {                   // на басах по холсту разлетаются капли и пятна
         const drops = 1 + Math.round(bass * 4);
         for (let i = 0; i < drops; i++) {
@@ -1722,12 +1724,13 @@ const paint = {
       }
     }
     // Пока звук сильный, на холст падают мелкие капли: чем громче, тем чаще
-    const loud = clamp((A.energy - .38) / .3) * A.act;
-    this.dropAcc = (this.dropAcc || 0) + this.realDt * loud * 7;   // по реальному времени, а не по шагу симуляции
+    const loud = clamp((A.energy - .3) / .35) * A.act;
+    this.dropAcc = (this.dropAcc || 0) + this.realDt * loud * (6 + 18 * loud);   // по реальному времени; громче — гуще
     while (this.dropAcc >= 1) {
       this.dropAcc--; this.drops = (this.drops || 0) + 1;
-      this.pour([rnd(.04, .96), rnd(.06, .94)], PIGMENTS[Math.floor(Math.random() * PIGMENTS.length)], 1.3, rnd(.0003, .0011), 8 * calm);
+      this.pour([rnd(.04, .96), rnd(.06, .94)], PIGMENTS[Math.floor(Math.random() * PIGMENTS.length)], 1.3 + loud, rnd(.0004, .0014) * (1 + 1.5 * loud), 10 * calm);
     }
+    this.loudNow = loud;
     // Три кисти: на басах, середине и верхах
     this.phase += h * (.1 + A.energy * .9);
     const brushes = [[A.bass, .0016, 1.0, 0], [A.mid, .0011, 1.37, 2.1], [A.high, .0007, 1.83, 4.2]];

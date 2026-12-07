@@ -676,7 +676,7 @@ void main(){
     if (h > .62) {
       vec2 q = f - vec2(.25 + .5 * h2, .25 + .5 * fract(h2 * 7.3));
       // звёзды — точки; вытягиваются только при ускорении и только ближе к краям, в центре остаются точками
-      float pull = u_warp * 9. * depth * depth * smoothstep(.12, .6, d);
+      float pull = u_warp * 9. * depth * depth * smoothstep(.3, .8, d);   // средняя треть экрана — без вытягивания
       q = vec2(dot(q, dir) / (1. + pull), dot(q, vec2(-dir.y, dir.x)));
       float r = .018 + .022 * fract(h2 * 3.7);
       float star = smoothstep(r, r * .3, length(q));

@@ -1591,20 +1591,28 @@ void main(){
   o = texture(s, v) + x;
 }`;
 FL.show = FL.head + `uniform sampler2D s; uniform float dark;
+// Краска читается с лёгким размытием: край получается гладким и округлым, как у растекающейся воды
+vec3 soft(vec2 c){
+  vec3 a = texture(s, c).rgb * .25;
+  a += (texture(s, c + vec2(tx.x, 0) * 1.6).rgb + texture(s, c - vec2(tx.x, 0) * 1.6).rgb + texture(s, c + vec2(0, tx.y) * 1.6).rgb + texture(s, c - vec2(0, tx.y) * 1.6).rgb) * .125;
+  a += (texture(s, c + tx * 1.2).rgb + texture(s, c - tx * 1.2).rgb + texture(s, c + vec2(tx.x, -tx.y) * 1.2).rgb + texture(s, c - vec2(tx.x, -tx.y) * 1.2).rgb) * .0625;
+  return max(a, 0.);
+}
 float lump(vec2 c){ vec3 a = max(texture(s, c).rgb, 0.); return a.r + a.g + a.b; }
 void main(){
-  vec3 a = max(texture(s, v).rgb, 0.);
+  vec3 a = soft(v);
   float m = max(a.r, max(a.g, a.b));
   vec3 c;
   if (dark > .5) {                                     // краска на чёрном: цвет от смеси пигментов, плотность даёт укрывистость
     vec3 pig = exp(-a / (m + .001) * 2.1);
-    c = mix(vec3(.014, .012, .02), pig * 1.08, 1. - exp(-m * m * 1.15));   // тонкий слой исчезает в черноте
+    float cov = .75 * smoothstep(.1, .38, m) + .25 * (1. - exp(-m * m * 1.15));   // чёткий, но гладкий край, как у капли воды
+    c = mix(vec3(.014, .012, .02), pig * 1.08, cov);
   } else {
     a /= 1. + .28 * m;                                 // густой слой темнеет, но не уходит в чёрный
-    c = vec3(.945, .905, .83) * exp(-a);
+    c = mix(vec3(.945, .905, .83), vec3(.945, .905, .83) * exp(-a), .35 + .65 * smoothstep(.06, .3, m));
   }
   c = max(mix(vec3(dot(c, vec3(.3, .55, .15))), c, 1.4), 0.);  // пигмент ярче, смеси не уходят в серое
-  vec2 g = vec2(lump(v + vec2(tx.x, 0)) - lump(v - vec2(tx.x, 0)), lump(v + vec2(0, tx.y)) - lump(v - vec2(0, tx.y)));
+  vec2 g = vec2(lump(v + vec2(tx.x * 3., 0)) - lump(v - vec2(tx.x * 3., 0)), lump(v + vec2(0, tx.y * 3.)) - lump(v - vec2(0, tx.y * 3.))) / 3.;   // объём по широкой базе — без ряби
   vec3 n = normalize(vec3(-g * .55, 1.)), l = normalize(vec3(-.5, .6, .72));
   c *= .84 + .23 * max(dot(n, l), 0.);                  // объём мазка и блик мокрой краски
   c += vec3(.5) * pow(max(reflect(-l, n).z, 0.), 42.) * smoothstep(.1, 1.4, m);
@@ -1756,7 +1764,8 @@ const paint = {
     this.inject(h, t);
 
     this.use("curl", {}, { u: this.vel.r.tex }); this.blit(this.crl);
-    this.use("vort", { amt: 3 + drive * 20, dt: h }, { u: this.vel.r.tex, c: this.crl.tex }); this.blit(this.vel.w); this.vel.swap();
+    this.use("vort", { amt: .6 + drive * 5, dt: h },   // слабые завихрения: края текут плавно, а не рвутся на кудряшки
+ { u: this.vel.r.tex, c: this.crl.tex }); this.blit(this.vel.w); this.vel.swap();
     this.use("div", {}, { u: this.vel.r.tex }); this.blit(this.dvg);
     this.use("fade", { keep: .8 }, { s: this.prs.r.tex }); this.blit(this.prs.w); this.prs.swap();
     for (let i = 0; i < 18; i++) { this.use("jacobi", {}, { p: this.prs.r.tex, d: this.dvg.tex }); this.blit(this.prs.w); this.prs.swap(); }

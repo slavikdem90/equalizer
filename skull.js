@@ -15,7 +15,7 @@ const EYES = [new THREE.Vector3(-0.137, 0.028, 0.362), new THREE.Vector3(0.131, 
 const PIPE = new THREE.Vector3(0.352, 0.218, -0.191);
 const VENT = new THREE.Vector3(0.364, 0.208, -0.041);
 const MOUTH = new THREE.Vector3(0, -0.259, 0.464);
-// Челюсть: шарнир у механического сустава на скуле, линия прикуса спереди на y ≈ -0.300.
+// Челюсть: шарнир у механического сустава на скуле, линия прикуса спереди на y ≈ -0.284.
 // Модель цельная и зубы слиты, поэтому при загрузке режем её по прикусу: каждый треугольник
 // целиком уходит в череп или в челюсть, и при открытии рта ничего не тянется.
 function splitJaw(mesh) {
@@ -28,7 +28,10 @@ function splitJaw(mesh) {
     c.set(0, 0, 0);
     for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, i + k).applyMatrix4(M));
     c.multiplyScalar(1 / 3);
-    const t = clamp((c.z - 0.1) / 0.22), bite = -0.2 - 0.1 * t * t * (3 - 2 * t);
+    // линия смыкания (подобрана по раскраске test/probe): -0.284 у резцов, -0.272 у последних зубов,
+    // за зубами поднимается к шарниру
+    const sm = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+    const bite = c.z >= 0.32 ? -0.272 - 0.012 * sm((c.z - 0.32) / 0.08) : -0.2 - 0.072 * sm((c.z - 0.12) / 0.2);
     const w = c.y < bite && c.z > 0.05 ? 1 : 0;
     jaw[i] = jaw[i + 1] = jaw[i + 2] = w;
   }

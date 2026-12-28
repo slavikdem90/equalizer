@@ -2583,18 +2583,26 @@ const yolka = {
 
     // мишура: пушистые серебряные и золотые полосы, в них блестят искры
     this.sparkles = [];
-    const festoon = (u0, u1, sag, cb) => {
-      const hw0 = cone(u0) * .93, hw1 = cone(u1) * .93, segs = Math.max(1, Math.round((hw0 + hw1) / (s * .21)));
+    // фестон висит как попало, как вешают дома: ряд наклонён, концы не доходят до края по-разному,
+    // точки подвеса в случайных местах, провисы разной глубины и самая низкая точка не посередине
+    const festoon = (u, cb) => {
+      const tilt = (R() - .5) * .15, u0 = u - tilt / 2, u1 = u + tilt / 2;
+      const xl = cx - cone(u0) * (.55 + .42 * R()), xr = cx + cone(u1) * (.55 + .42 * R());
+      const segs = Math.max(1, Math.round((xr - xl) / (s * .19) + (R() - .5) * 1.4));
+      const cuts = [0]; for (let q = 1; q < segs; q++) cuts.push((q + (R() - .5) * .7) / segs); cuts.push(1);
       const pts = [];
-      for (let q = 0; q < segs; q++) for (let z = 0; z <= 24; z++) {
-        if (q && !z) continue;
-        const f = (q + z / 24) / segs, xx = (cx - hw0) + (cx + hw1 - (cx - hw0)) * f, yy = Y(u0 + (u1 - u0) * f);
-        pts.push([xx, yy + sag * 4 * (z / 24) * (1 - z / 24)]);
+      for (let q = 0; q < segs; q++) {
+        const f0 = cuts[q], f1 = cuts[q + 1], sag = s * (.014 + .034 * R()) * Math.sqrt((f1 - f0) * segs);
+        const ex = Math.log(.5) / Math.log(.3 + .4 * R());
+        for (let z = q ? 1 : 0; z <= 24; z++) {
+          const w = z / 24, f = f0 + (f1 - f0) * w, wp = Math.pow(w, ex);
+          pts.push([xl + (xr - xl) * f, Y(u0 + (u1 - u0) * f) + sag * 4 * wp * (1 - wp)]);
+        }
       }
       cb(pts);
     };
     const tinselCols = night ? ["#4b5367", "#353c4e", "#6c5c3a", "#5d6680"] : ["#e9eef6", "#aeb9c9", "#ffffff", "#f0cf72", "#cfd7e3"];
-    for (let j = 0; j < 5; j++) festoon(.2 + j * .135, .25 + j * .135, s * .03, pts => {
+    for (let j = 0; j < 5; j++) festoon(.22 + j * .135 + (R() - .5) * .05, pts => {
       x.lineWidth = Math.max(1, s * .0016);
       for (let q = 1; q < pts.length; q++) {
         const [ax, ay] = pts[q - 1], [bx, by] = pts[q], dd = Math.hypot(bx - ax, by - ay), n = Math.ceil(dd / (s * .002));
@@ -2612,7 +2620,7 @@ const yolka = {
     const br = s * (night ? .0085 : .0095);
     this.bulbs = [];
     const rowsB = 7, spacing = s * .03;
-    for (let j = 0; j < rowsB; j++) festoon(.11 + j * .112, .16 + j * .112, s * .034, pts => {
+    for (let j = 0; j < rowsB; j++) festoon(.13 + j * .112 + (R() - .5) * .04, pts => {
       x.strokeStyle = night ? "#0b1710" : "#1d3a24"; x.lineWidth = Math.max(1, s * .0022);
       x.beginPath(); pts.forEach(([px, py], q) => q ? x.lineTo(px, py) : x.moveTo(px, py)); x.stroke();
       const row = [];
@@ -2657,23 +2665,55 @@ const yolka = {
     });
     this.br = br; this.cs = cs; this.lampRgb = lampCols;
 
-    // подарки под ёлкой
-    const gift = (gx, w, h, body, ribbon) => {
-      const gy = baseY + s * .012 - h, sk = w * .14, top = h * .2;
-      const bc = dim(hexRgb(body)), rc = dim(hexRgb(ribbon));
-      x.fillStyle = css(bc); x.fillRect(gx, gy, w, h);
-      x.fillStyle = css(mixRgb(bc, [0, 0, 0], .3)); x.fillRect(gx + w * .78, gy, w * .22, h);
-      x.fillStyle = css(mixRgb(bc, [255, 255, 255], night ? .1 : .25));
-      x.beginPath(); x.moveTo(gx, gy); x.lineTo(gx + sk, gy - top); x.lineTo(gx + w + sk, gy - top); x.lineTo(gx + w, gy); x.closePath(); x.fill();
-      x.fillStyle = css(rc); x.fillRect(gx + w * .42, gy, w * .12, h); x.fillRect(gx, gy + h * .42, w, h * .13);
-      x.beginPath(); x.moveTo(gx + w * .42 + sk * .5, gy - top * .5); x.lineTo(gx + w * .54 + sk * .5, gy - top * .5); x.lineTo(gx + w * .54, gy); x.lineTo(gx + w * .42, gy); x.closePath(); x.fill();
-      for (const sg of [-1, 1]) { x.beginPath(); x.ellipse(gx + w * .48 + sk * .5 + sg * w * .1, gy - top * .55 - h * .06, w * .11, h * .09, sg * .5, 0, 7); x.fill(); }
-      x.fillStyle = night ? "rgba(150,170,215,.75)" : "rgba(255,255,255,.95)";
-      x.beginPath(); x.ellipse(gx + w * .25 + sk * .5, gy - top * .55, w * .2, top * .32, 0, 0, 7); x.fill();
+    // подарки под ёлкой: коробки в три четверти — перед, бок, крышка, лента крест-накрест и бант
+    const gift = (gx, w, h, d, body, ribbon, flip) => {
+      const gy = baseY + s * .02, dx = d * .62 * (flip ? -1 : 1), dy = -d * .42;
+      const bc = dim(hexRgb(body)), rc = dim(hexRgb(ribbon)), rw = Math.min(w, d) * .16;
+      const lit = (c, k) => css(mixRgb(c, [255, 255, 255], k)), drk = (c, k) => css(mixRgb(c, [0, 0, 0], k));
+      const poly = (pts, fill) => { x.beginPath(); pts.forEach(([px, py], q) => q ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fillStyle = fill; x.fill(); };
+      // тень на снегу
+      x.save(); x.translate(gx + w / 2 + dx / 2, gy + dy / 2); x.scale(1, .3);
+      const sh = x.createRadialGradient(0, 0, 0, 0, 0, w * .9); sh.addColorStop(0, night ? "rgba(0,4,20,.55)" : "rgba(70,95,140,.4)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = sh; x.beginPath(); x.arc(0, 0, w * .9, 0, 7); x.fill(); x.restore();
+      const sx = flip ? gx : gx + w;                                   // ребро, от которого уходит бок
+      const T = [[gx, gy - h], [gx + w, gy - h], [gx + w + dx, gy - h + dy], [gx + dx, gy - h + dy]];
+      poly([[sx, gy], [sx + dx, gy + dy], [sx + dx, gy - h + dy], [sx, gy - h]], drk(bc, .38));          // бок
+      const fg = x.createLinearGradient(gx, 0, gx + w, 0); fg.addColorStop(0, lit(bc, night ? .04 : .12)); fg.addColorStop(1, drk(bc, .1));
+      poly([[gx, gy], [gx + w, gy], [gx + w, gy - h], [gx, gy - h]], fg);                               // перед
+      poly(T, lit(bc, night ? .1 : .3));                                                                  // крышка
+      // лента: вниз по переду и по боку, крест на крышке
+      const mx = gx + w / 2, sm = sx + dx / 2;
+      poly([[mx - rw / 2, gy], [mx + rw / 2, gy], [mx + rw / 2, gy - h], [mx - rw / 2, gy - h]], css(rc));
+      poly([[sm - rw * .3, gy + dy / 2], [sm + rw * .3, gy + dy / 2], [sm + rw * .3, gy - h + dy / 2], [sm - rw * .3, gy - h + dy / 2]], drk(rc, .3));
+      poly([[mx - rw / 2, gy - h], [mx + rw / 2, gy - h], [mx + rw / 2 + dx, gy - h + dy], [mx - rw / 2 + dx, gy - h + dy]], lit(rc, .15));
+      poly([[gx + dx / 2, gy - h + dy / 2 - rw * .3], [gx + w + dx / 2, gy - h + dy / 2 - rw * .3], [gx + w + dx / 2, gy - h + dy / 2 + rw * .3], [gx + dx / 2, gy - h + dy / 2 + rw * .3]], lit(rc, .15));
+      // рёбра
+      x.strokeStyle = night ? "rgba(255,255,255,.08)" : "rgba(255,255,255,.35)"; x.lineWidth = Math.max(1, s * .0012);
+      x.beginPath(); x.moveTo(gx, gy - h); x.lineTo(gx + w, gy - h); x.lineTo(gx + w + dx, gy - h + dy); x.stroke();
+      // бант: две петли, хвосты и узелок
+      const bx = mx + dx / 2, by = gy - h + dy / 2, L = Math.min(w, d) * .3;
+      x.strokeStyle = drk(rc, .35); x.lineWidth = Math.max(1, s * .0014);
+      for (const sg of [-1, 1]) {
+        x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo(bx + sg * L * .5, by + L * .55, bx + sg * L * .8, by + L * .7); x.lineTo(bx + sg * L * .55, by + L * .68); x.quadraticCurveTo(bx + sg * L * .3, by + L * .4, bx, by); x.fillStyle = drk(rc, .15); x.fill();
+        x.beginPath(); x.moveTo(bx, by);
+        x.bezierCurveTo(bx + sg * L * .3, by - L * .9, bx + sg * L * 1.15, by - L * .75, bx + sg * L * .95, by - L * .15);
+        x.quadraticCurveTo(bx + sg * L * .6, by + L * .1, bx, by);
+        const lg2 = x.createLinearGradient(bx, by - L, bx, by); lg2.addColorStop(0, lit(rc, night ? .1 : .35)); lg2.addColorStop(1, drk(rc, .2));
+        x.fillStyle = lg2; x.fill(); x.stroke();
+        x.beginPath(); x.ellipse(bx + sg * L * .45, by - L * .35, L * .14, L * .22, sg * .6, 0, 7); x.fillStyle = drk(rc, .45); x.fill();
+      }
+      x.beginPath(); x.ellipse(bx, by - L * .05, L * .18, L * .15, 0, 0, 7); x.fillStyle = css(rc); x.fill(); x.stroke();
+      // снег на крышке
+      x.fillStyle = night ? "rgba(150,170,215,.8)" : "rgba(255,255,255,.97)";
+      x.beginPath(); x.ellipse(gx + w * .22 + dx * .55, gy - h + dy * .55, w * .14, Math.abs(dy) * .22, 0, 0, 7); x.fill();
+      x.beginPath(); x.ellipse(gx + w * .8 + dx * .3, gy - h + dy * .35, w * .09, Math.abs(dy) * .15, 0, 0, 7); x.fill();
     };
-    gift(cx - s * .27, s * .13, s * .095, "#b3122a", "#f2c641");
-    gift(cx + s * .12, s * .115, s * .075, "#1f7a4a", "#d8283a");
-    gift(cx - s * .1, s * .08, s * .055, "#2453b5", "#f4f4f4");
+    gift(cx - s * .29, s * .13, s * .1, s * .09, "#b3122a", "#f2c641");
+    gift(cx + s * .15, s * .12, s * .08, s * .08, "#1f7a4a", "#e02a3c", true);
+    gift(cx + s * .04, s * .07, s * .1, s * .06, "#7a2fb0", "#f4d35e", true);
+    gift(cx - s * .13, s * .09, s * .06, s * .08, "#2453b5", "#f4f4f4");
+    gift(cx + s * .27, s * .075, s * .05, s * .06, "#e86a1a", "#2b62d9", true);
+    this.figures(x, night);
 
     // пика и звезда на макушке
     const { sy, sr } = G;
@@ -2697,6 +2737,151 @@ const yolka = {
       q.fillStyle = g2; q.fillRect(0, 0, 64, 64);
     }
     this.rockets.length = this.sparks.length = this.smoke.length = this.flashes.length = 0;
+  },
+
+  // Дед Мороз, Снегурочка и снеговик у ёлки. Каждый рисуется в своих единицах: рост = 1, ноги в нуле, вверх — минус
+  figures(x, night) {
+    const { s, cx, baseY } = this.G, ground = baseY + s * .035;
+    const C = h => css(night ? mixRgb(hexRgb(h), [10, 16, 40], .55) : hexRgb(h));
+    const lin = (x0, y0, x1, y1, st) => { const g = x.createLinearGradient(x0, y0, x1, y1); st.forEach(([o, c]) => g.addColorStop(o, C(c))); return g; };
+    const rad = (x0, y0, r0, x1, y1, r1, st) => { const g = x.createRadialGradient(x0, y0, r0, x1, y1, r1); st.forEach(([o, c]) => g.addColorStop(o, C(c))); return g; };
+    const shape = (fn, fill, stroke, lw) => { x.beginPath(); fn(); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || .006; x.stroke(); } };
+    const ell = (px, py, rx, ry, a = 0) => () => x.ellipse(px, py, rx, ry, a, 0, 7);
+    const quadPts = (x0, y0, kx, ky, x1, y1, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [(1 - t) * (1 - t) * x0 + 2 * t * (1 - t) * kx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * t * (1 - t) * ky + t * t * y1]; });
+    const fur = (pts, r) => {                                           // пушистая опушка: цепочка комочков
+      const dense = [];                                                // втрое гуще, комочки разного размера — мех, а не бусы
+      for (let q = 0; q < pts.length; q++) { dense.push(pts[q]); if (q + 1 < pts.length) for (const f of [1 / 3, 2 / 3]) dense.push([pts[q][0] + (pts[q + 1][0] - pts[q][0]) * f, pts[q][1] + (pts[q + 1][1] - pts[q][1]) * f]); }
+      dense.forEach(([px, py], q) => { const rr = r * (.8 + .25 * Math.sin(q * 2.3)), oy = r * .15 * Math.sin(q * 1.7);
+        shape(ell(px, py + oy, rr, rr * .9), rad(px - rr * .3, py + oy - rr * .4, 0, px, py + oy, rr, [[0, "#ffffff"], [.75, "#f0f4fa"], [1, "#d3dce9"]])); });
+    };
+    const flake = (px, py, r, col) => { x.strokeStyle = C(col); x.lineWidth = r * .22; x.beginPath();
+      for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; x.moveTo(px - Math.cos(a) * r, py - Math.sin(a) * r); x.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r); } x.stroke(); };
+    const shadow = w => { const g = x.createRadialGradient(0, 0, 0, 0, 0, w); g.addColorStop(0, night ? "rgba(0,4,20,.55)" : "rgba(70,95,140,.38)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      x.save(); x.scale(1, .16); x.fillStyle = g; x.beginPath(); x.arc(0, 0, w, 0, 7); x.fill(); x.restore(); };
+    const face = (r, girl) => {
+      shape(ell(0, 0, r, r * 1.08), rad(-r * .3, -r * .35, 0, 0, 0, r * 1.1, [[0, girl ? "#ffe6d6" : "#ffd9c2"], [1, girl ? "#f0b9a0" : "#e5a487"]]));
+      for (const sg of [-1, 1]) {
+        x.fillStyle = night ? "rgba(255,90,110,.18)" : "rgba(255,90,110,.35)"; x.beginPath(); x.arc(sg * r * .55, r * .25, r * .26, 0, 7); x.fill();
+        shape(ell(sg * r * .36, -r * .12, r * .1, r * .13), C("#2b1c14"));
+        x.fillStyle = "rgba(255,255,255,.8)"; x.beginPath(); x.arc(sg * r * .36 - r * .03, -r * .16, r * .035, 0, 7); x.fill();
+      }
+    };
+    const place = (fx, h, fn) => { x.save(); x.translate(fx, ground); x.scale(h, h); x.lineJoin = x.lineCap = "round"; fn(); x.restore(); };
+
+    /* Дед Мороз: красная шуба до пят с белой опушкой, посох с хрустальным шаром, мешок с подарками */
+    const dmX = cx - s * .6, dmH = s * .4;
+    this.staff = [dmX - .3 * dmH, ground - 1.06 * dmH, .05 * dmH];
+    place(dmX, dmH, () => {
+      shadow(.42);
+      // мешок справа на снегу
+      shape(() => { x.moveTo(.16, 0); x.bezierCurveTo(.08, -.12, .14, -.3, .27, -.33); x.lineTo(.34, -.33); x.bezierCurveTo(.48, -.3, .54, -.12, .45, 0); x.closePath(); },
+        lin(.12, 0, .5, 0, [[0, "#c0182c"], [.5, "#9c1022"], [1, "#5e0812"]]));
+      shape(() => { x.moveTo(.27, -.33); x.lineTo(.22, -.42); x.quadraticCurveTo(.3, -.4, .32, -.44); x.quadraticCurveTo(.35, -.39, .41, -.43); x.lineTo(.34, -.33); x.closePath(); }, C("#a8142a"));
+      shape(ell(.305, -.335, .045, .014), C("#e8c25a"));
+      for (const [fx, fy] of [[.25, -.18], [.36, -.1], [.4, -.24], [.28, -.06]]) flake(fx, fy, .022, "#ffffff");
+      // посох
+      shape(() => { x.moveTo(-.31, -1.02); x.lineTo(-.29, -1.02); x.lineTo(-.29, 0); x.lineTo(-.31, 0); }, lin(-.315, 0, -.285, 0, [[0, "#8b93a6"], [.5, "#ffffff"], [1, "#6c7488"]]));
+      x.strokeStyle = C("#b7c6e0"); x.lineWidth = .004; x.beginPath(); for (let k = 0; k < 18; k++) { x.moveTo(-.31, -.98 + k * .055); x.lineTo(-.29, -.95 + k * .055); } x.stroke();
+      shape(ell(-.3, -1.06, .05, .05), rad(-.315, -1.075, 0, -.3, -1.06, .05, [[0, "#ffffff"], [.4, "#bfe6ff"], [1, "#3a7fc8"]]));
+      // шуба
+      const coat = () => { x.moveTo(-.12, -.78); x.quadraticCurveTo(-.2, -.45, -.25, -.02); x.quadraticCurveTo(0, .03, .25, -.02); x.quadraticCurveTo(.2, -.45, .12, -.78); x.quadraticCurveTo(0, -.83, -.12, -.78); };
+      shape(coat, lin(-.25, 0, .25, 0, [[0, "#e0303a"], [.45, "#b8141f"], [1, "#6e0910"]]));
+      x.save(); x.beginPath(); coat(); x.clip();
+      x.strokeStyle = C("#f3d48a"); x.lineWidth = .005;                // золотой узор над опушкой
+      x.beginPath(); for (let k = -6; k <= 6; k++) { const px = k * .04; x.moveTo(px - .015, -.11); x.lineTo(px, -.13); x.lineTo(px + .015, -.11); } x.stroke();
+      x.restore();
+      for (const fx of [-.17, -.09, .09, .17]) flake(fx, -.17, .022, "#ffffff");
+      fur(quadPts(-.03, -.76, -.04, -.4, -.045, -.04, 16), .03);        // опушка по борту
+      fur(quadPts(-.255, -.02, 0, .035, .255, -.02, 18), .036);          // опушка по подолу
+      // пояс с кистями
+      shape(() => { x.moveTo(-.17, -.52); x.quadraticCurveTo(0, -.49, .17, -.52); x.lineTo(.17, -.49); x.quadraticCurveTo(0, -.46, -.17, -.49); }, C("#f2cf6a"));
+      for (const fx of [.07, .1]) shape(() => { x.moveTo(fx - .008, -.49); x.lineTo(fx + .008, -.49); x.lineTo(fx + .014, -.39); x.lineTo(fx - .014, -.39); }, C("#e8c25a"));
+      // рукава: левый держит посох, правый лежит на мешке
+      shape(() => { x.moveTo(-.12, -.77); x.quadraticCurveTo(-.25, -.7, -.29, -.58); x.lineTo(-.22, -.55); x.quadraticCurveTo(-.19, -.66, -.09, -.7); }, lin(-.3, 0, -.08, 0, [[0, "#d42a34"], [1, "#9c111c"]]));
+      fur(quadPts(-.295, -.585, -.26, -.56, -.22, -.555, 3), .024);
+      shape(ell(-.3, -.6, .035, .03), C("#b8141f"));
+      shape(() => { x.moveTo(.12, -.77); x.quadraticCurveTo(.24, -.66, .27, -.48); x.lineTo(.2, -.47); x.quadraticCurveTo(.18, -.62, .09, -.7); }, lin(.08, 0, .28, 0, [[0, "#b8141f"], [1, "#6e0910"]]));
+      fur(quadPts(.195, -.475, .23, -.465, .275, -.48, 3), .024);
+      shape(ell(.24, -.43, .033, .03), C("#b8141f"));
+      // голова: волосы, лицо, борода, усы, шапка
+      for (const sg of [-1, 1]) shape(ell(sg * .07, -.86, .03, .05), C("#f4f7fb"));
+      x.save(); x.translate(0, -.865); face(.062, false); x.restore();
+      shape(() => { x.moveTo(-.068, -.86); x.bezierCurveTo(-.13, -.74, -.08, -.58, 0, -.5); x.bezierCurveTo(.08, -.58, .13, -.74, .068, -.86); x.quadraticCurveTo(0, -.81, -.068, -.86); },
+        lin(0, -.86, 0, -.5, [[0, "#ffffff"], [1, "#d5dde9"]]));
+      x.strokeStyle = C("#c2cddd"); x.lineWidth = .003; x.beginPath();
+      for (let k = -3; k <= 3; k++) { x.moveTo(k * .016, -.82); x.quadraticCurveTo(k * .022, -.68, k * .01, -.56); } x.stroke();
+      for (const sg of [-1, 1]) shape(ell(sg * .034, -.838, .042, .016, sg * -.35), C("#ffffff"), C("#c9d3e2"), .003);
+      shape(ell(0, -.853, .016, .014), rad(-.005, -.858, 0, 0, -.853, .016, [[0, "#ffb4a0"], [1, "#e0705a"]]));
+      for (const sg of [-1, 1]) shape(ell(sg * .027, -.89, .024, .009, sg * .2), C("#ffffff"));
+      shape(() => { x.moveTo(-.075, -.92); x.bezierCurveTo(-.08, -1.02, .08, -1.02, .075, -.92); }, lin(-.08, 0, .08, 0, [[0, "#e0303a"], [1, "#7a0a12"]]));
+      flake(0, -.975, .016, "#ffffff");
+      fur(quadPts(-.085, -.915, 0, -.93, .085, -.915, 8), .022);
+    });
+
+    /* Снегурочка: голубая шубка, кокошник с жемчугом, золотая коса, руки в муфте */
+    place(cx + s * .55, s * .35, () => {
+      shadow(.3);
+      const coat = () => { x.moveTo(-.1, -.76); x.quadraticCurveTo(-.15, -.45, -.21, -.02); x.quadraticCurveTo(0, .03, .21, -.02); x.quadraticCurveTo(.15, -.45, .1, -.76); x.quadraticCurveTo(0, -.8, -.1, -.76); };
+      shape(coat, lin(-.21, 0, .21, 0, [[0, "#d6ecfd"], [.4, "#8cc2ee"], [1, "#3f78b8"]]));
+      x.save(); x.beginPath(); coat(); x.clip();
+      x.strokeStyle = C("#ffffff"); x.lineWidth = .004;
+      x.beginPath(); for (let k = -6; k <= 6; k++) { const px = k * .035; x.moveTo(px, -.1); x.lineTo(px + .012, -.12); x.lineTo(px, -.14); x.lineTo(px - .012, -.12); x.closePath(); } x.stroke();
+      x.restore();
+      for (const [fx, fy] of [[-.12, -.22], [.11, -.3], [-.07, -.38], [.14, -.18]]) flake(fx, fy, .02, "#ffffff");
+      fur(quadPts(0, -.74, 0, -.4, 0, -.05, 15), .026);
+      fur(quadPts(-.215, -.02, 0, .035, .215, -.02, 16), .03);
+      // рукава к муфте
+      shape(() => { x.moveTo(-.1, -.75); x.quadraticCurveTo(-.17, -.62, -.1, -.47); x.lineTo(-.04, -.47); x.quadraticCurveTo(-.09, -.6, -.06, -.7); }, lin(-.17, 0, -.04, 0, [[0, "#cfe8fc"], [1, "#78b0e3"]]));
+      shape(() => { x.moveTo(.1, -.75); x.quadraticCurveTo(.17, -.62, .1, -.47); x.lineTo(.04, -.47); x.quadraticCurveTo(.09, -.6, .06, -.7); }, lin(.04, 0, .17, 0, [[0, "#78b0e3"], [1, "#3f78b8"]]));
+      fur(quadPts(-.09, -.455, 0, -.43, .09, -.455, 7), .035);
+      // коса через плечо
+      for (let k = 0; k < 9; k++) { const t = k / 8, px = -.05 - .03 * Math.sin(t * 2.2), py = -.8 + t * .34;
+        shape(ell(px + (k % 2 ? .008 : -.008), py, .022 - t * .006, .028, k % 2 ? .5 : -.5), lin(px - .02, 0, px + .02, 0, [[0, "#f6d77a"], [1, "#b8862c"]])); }
+      shape(ell(-.075, -.45, .018, .01, .3), C("#4f8fd8"));
+      // голова и кокошник
+      shape(() => { x.moveTo(-.085, -.88); x.bezierCurveTo(-.09, -1.0, -.03, -1.05, 0, -1.06); x.bezierCurveTo(.03, -1.05, .09, -1.0, .085, -.88); x.quadraticCurveTo(0, -.93, -.085, -.88); },
+        lin(0, -1.06, 0, -.88, [[0, "#f2f8ff"], [.5, "#9cc8f0"], [1, "#4f86c4"]]), C("#d8e6f5"), .005);
+      for (let k = 0; k <= 10; k++) { const a = Math.PI * (k / 10), px = -Math.cos(a) * .072, py = -.9 - Math.sin(a) * .14; shape(ell(px, py, .007, .007), C("#ffffff")); }
+      shape(ell(0, -.97, .014, .02), rad(-.004, -.976, 0, 0, -.97, .02, [[0, "#ffffff"], [1, "#3a8fe0"]]));
+      x.save(); x.translate(0, -.85); face(.055, true); x.restore();
+      shape(() => { x.moveTo(-.058, -.87); x.quadraticCurveTo(0, -.93, .058, -.87); x.quadraticCurveTo(.03, -.895, 0, -.885); x.quadraticCurveTo(-.03, -.895, -.058, -.87); }, C("#e9c060"));
+      x.strokeStyle = C("#c0303a"); x.lineWidth = .005; x.beginPath(); x.arc(0, -.835, .016, .3, Math.PI - .3); x.stroke();
+      fur(quadPts(-.07, -.79, 0, -.77, .07, -.79, 6), .02);              // воротник
+    });
+
+    /* Снеговик: три кома, ведро на голове, нос-морковка, шарф и метла */
+    place(cx - s * .95, s * .3, () => {
+      shadow(.3);
+      const snow = [[0, -.19, .2], [0, -.48, .145], [0, -.71, .105]];
+      for (const [px, py, r] of snow) shape(ell(px, py, r, r * .96),
+        rad(px - r * .4, py - r * .45, r * .05, px, py, r * 1.05, night ? [[0, "#dfe8fa"], [.6, "#a9b9d8"], [1, "#6c80a8"]] : [[0, "#ffffff"], [.55, "#eef3fa"], [1, "#a8bcd6"]]));
+      shape(ell(0, -.005, .25, .035), C(night ? "#8da0c8" : "#ffffff"));
+      // руки-ветки
+      x.strokeStyle = C("#5a3a1e"); x.lineWidth = .014;
+      x.beginPath(); x.moveTo(-.13, -.52); x.lineTo(-.32, -.66); x.moveTo(-.25, -.61); x.lineTo(-.3, -.72); x.moveTo(-.29, -.64); x.lineTo(-.37, -.64); x.stroke();
+      x.beginPath(); x.moveTo(.13, -.5); x.lineTo(.29, -.45); x.stroke();
+      // метла
+      x.lineWidth = .016; x.strokeStyle = C("#8a5a2b"); x.beginPath(); x.moveTo(.31, -.9); x.lineTo(.31, -.12); x.stroke();
+      shape(() => { x.moveTo(.29, -.14); x.lineTo(.33, -.14); x.lineTo(.4, .0); x.lineTo(.22, .0); }, lin(.22, 0, .4, 0, [[0, "#b88a3e"], [.5, "#e2bb6a"], [1, "#9c7230"]]));
+      x.strokeStyle = C("#8a6224"); x.lineWidth = .004; x.beginPath(); for (let k = 0; k < 7; k++) { x.moveTo(.31, -.13); x.lineTo(.23 + k * .028, -.005); } x.stroke();
+      shape(ell(.31, -.135, .025, .01), C("#c0303a"));
+      // угольки и морковка
+      for (const [px, py] of [[0, -.52], [0, -.44], [0, -.27], [0, -.17]]) shape(ell(px, py, .014, .014), C("#1b1b22"));
+      for (const sg of [-1, 1]) shape(ell(sg * .036, -.74, .012, .013), C("#1b1b22"));
+      for (let k = 0; k < 5; k++) { const a = Math.PI * (.25 + k * .125); shape(ell(Math.cos(a) * .05, -.71 + Math.sin(a) * .045, .007, .007), C("#1b1b22")); }
+      shape(() => { x.moveTo(0, -.725); x.lineTo(.12, -.705); x.lineTo(0, -.7); }, lin(0, -.72, 0, -.7, [[0, "#ffa040"], [1, "#d8641a"]]));
+      // шарф в полоску
+      shape(() => { x.moveTo(-.105, -.63); x.quadraticCurveTo(0, -.6, .105, -.63); x.lineTo(.1, -.59); x.quadraticCurveTo(0, -.56, -.1, -.59); }, C("#d32f3a"));
+      shape(() => { x.moveTo(.04, -.6); x.lineTo(.085, -.6); x.lineTo(.11, -.45); x.lineTo(.065, -.45); }, C("#d32f3a"));
+      x.strokeStyle = C("#ffffff"); x.lineWidth = .01; x.beginPath(); x.moveTo(.069, -.54); x.lineTo(.1, -.54); x.moveTo(.072, -.5); x.lineTo(.104, -.5); x.stroke();
+      // ведро набекрень
+      x.save(); x.translate(0, -.79); x.rotate(-.22);
+      shape(() => { x.moveTo(-.075, 0); x.lineTo(.075, 0); x.lineTo(.058, -.11); x.lineTo(-.058, -.11); }, lin(-.075, 0, .075, 0, [[0, "#ff5a4a"], [.45, "#d92a2a"], [1, "#8a1010"]]));
+      shape(ell(0, -.11, .058, .012), C("#7a0e0e"));
+      shape(ell(0, 0, .078, .012), C("#b51c1c"));
+      x.strokeStyle = C("#c8ccd6"); x.lineWidth = .005; x.beginPath(); x.arc(0, -.04, .08, Math.PI * 1.05, Math.PI * 1.95, true); x.stroke();
+      x.restore();
+    });
   },
 
   // Советская рубиновая звезда: пять лучей, каждый из двух граней, золотой кант, в центре лампа
@@ -2914,6 +3099,11 @@ const yolka = {
         x.beginPath(); x.moveTo(0, -sr * .06); x.lineTo(sr * 3.4, 0); x.lineTo(0, sr * .06); x.closePath(); x.fill(); x.restore();
       }
       x.restore();
+    }
+    if (this.staff && star > .005) {                                    // шар на посохе Деда Мороза светится вместе со звездой
+      const [px, py, pr] = this.staff, sg = x.createRadialGradient(px, py, 0, px, py, pr * 5);
+      sg.addColorStop(0, `rgba(200,235,255,${.9 * star})`); sg.addColorStop(.25, `rgba(120,190,255,${.4 * star})`); sg.addColorStop(1, "rgba(80,150,255,0)");
+      x.globalCompositeOperation = "lighter"; x.globalAlpha = 1; x.fillStyle = sg; x.fillRect(px - pr * 5, py - pr * 5, pr * 10, pr * 10);
     }
     x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
     present(night ? .85 : .3);

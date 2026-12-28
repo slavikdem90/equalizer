@@ -2376,7 +2376,7 @@ const yolka = {
   // цвета ламп по каналам: бас, низкая середина, середина, верха
   LAMPS: { night: ["#ff2a1f", "#ffb21c", "#2bff5a", "#2f7bff"], day: ["#ff3f78", "#ffcc1f", "#22d68f", "#2fa8ff"] },
   FIRE: { night: ["#ff4a3a", "#ffd23a", "#4dff7a", "#4aa8ff", "#ff6af0", "#ffffff", "#ff9a2a"], day: ["#e3122c", "#ff8a00", "#0fa34a", "#1460ff", "#c3169a", "#ffc800"] },
-  enter() { this.seen = A.beats; },
+  enter() { this.seen = A.beats; this.loadImages(); },
   onVariant() { this.bv = -1; },
 
   /* ── заготовки: небо, пейзаж, ёлка, звезда, спрайты ламп ── */
@@ -2385,7 +2385,8 @@ const yolka = {
     this.bw = W; this.bh = H; this.bv = this.variant;
     const s = Math.min(H * .78, W * .92 / 1.02), cx = W / 2, baseY = H * .935, topY = baseY - s;
     const G = this.G = { s, cx, baseY, topY, sy: topY - s * .05, sr: s * .07 };
-    const cone = u => s * .43 * Math.pow(clamp(u), .9), Y = u => topY + u * s;
+    const pic = this.imgs && this.imgs.ready;                        // нарисованные картинки ёлки и героев загрузились
+    const cone = u => s * (pic ? .3 : .43) * Math.pow(clamp(u), .9), Y = u => topY + u * s;
     const m = Math.min(W, H);
 
     /* небо */
@@ -2484,105 +2485,117 @@ const yolka = {
     const tree = this.tree = canvasOf(W, H), x = tree.getContext("2d");
     x.lineCap = "round";
     const hue = night ? 165 : 138, sat = night ? 32 : 40, L0 = night ? 7 : 13, LR = night ? 15 : 26;
-    const tr = x.createLinearGradient(cx - s * .035, 0, cx + s * .035, 0);
-    tr.addColorStop(0, night ? "#1e130c" : "#4a2d18"); tr.addColorStop(.4, night ? "#3a2618" : "#7a5030"); tr.addColorStop(1, night ? "#140c07" : "#3a2210");
-    x.fillStyle = tr; x.fillRect(cx - s * .032, Y(.84), s * .064, baseY - Y(.84) - s * .005);
-    const TIERS = 7, step = s * .0042, nw = Math.max(1, s * .0021);
-    for (let i = TIERS - 1; i >= 0; i--) {
-      const ut = .015 + .87 * (i / TIERS) * .97, ub = Math.min(.92, .02 + .87 * (i + 1) / TIERS + .075);
-      const yt = Y(ut), yb = Y(ub), th = yb - yt, hw = cone(ub) + s * .015;
-      // плотная тёмная сердцевина, чтобы сквозь ёлку не просвечивало небо
-      x.beginPath(); x.moveTo(cx, yt - th * .04);
-      x.quadraticCurveTo(cx - hw * .5, yt + th * .55, cx - hw * .8, yb - th * .14);
-      x.quadraticCurveTo(cx, yb + th * .02, cx + hw * .8, yb - th * .14);
-      x.quadraticCurveTo(cx + hw * .5, yt + th * .55, cx, yt - th * .04);
-      x.fillStyle = `hsl(${hue},${sat}%,${L0 * (night ? .85 : 1.3)}%)`; x.fill();
-      const buckets = Array.from({ length: 14 }, () => new Path2D()), clumps = [];
-      const nb = Math.round(24 + 10 * i), br = [];
-      for (let j = 0; j < nb; j++) br.push({ a: R() * 2 - 1, d: R() });
-      br.sort((p, q) => p.d - q.d);
-      for (const { a, d } of br) {
-        const ox = cx + a * hw * .1, oy = yt + th * (.04 + .3 * R()) + th * .1 * Math.abs(a);
-        const tx = cx + a * hw * (.78 + .24 * R()), ty = yb - th * (.05 + .2 * R()) * (1 - .4 * Math.abs(a));
-        const kx = ox + (tx - ox) * .5, ky = oy + (ty - oy) * .12 - th * .1;
-        const bez = t => [(1 - t) * (1 - t) * ox + 2 * t * (1 - t) * kx + t * t * tx, (1 - t) * (1 - t) * oy + 2 * t * (1 - t) * ky + t * t * ty];
-        const len = Math.hypot(tx - ox, ty - oy), n = Math.max(6, Math.round(len / step));
-        const needles = (px, py, dx, dy, t, nl) => {
-          for (const sgn of [1, -1]) {
-            const an = sgn * (.95 + .25 * R());
-            let ex = dx * Math.cos(an) - dy * Math.sin(an), ey = dx * Math.sin(an) + dy * Math.cos(an) + .45;
-            const el = Math.hypot(ex, ey); ex /= el; ey /= el;
-            const side = night ? (px - cx) / hw * 3 : -(px - cx) / hw * 6;
-            const lt = (.2 + .8 * d) * LR + side + 5 * t + (ey < 0 ? 3 : 0) + (R() - .5) * 5;
-            const b = clamp(Math.round(lt / (LR + 8) * 13), 0, 13);
-            buckets[b].moveTo(px, py); buckets[b].lineTo(px + ex * nl, py + ey * nl);
-          }
-        };
-        let [px, py] = bez(0);
-        for (let q = 1; q <= n; q++) {
-          const t = q / n, [qx, qy] = bez(t), dl = Math.hypot(qx - px, qy - py) || 1, dx = (qx - px) / dl, dy = (qy - py) / dl;
-          needles(qx, qy, dx, dy, t, s * (.009 + .006 * R()) * (1 - .3 * t));
-          if (q % 6 === 3 && t > .15 && t < .85) {                       // боковая веточка
-            const sg = R() < .5 ? 1 : -1, an = sg * (.6 + .3 * R());
-            let vx = dx * Math.cos(an) - dy * Math.sin(an), vy = dx * Math.sin(an) + dy * Math.cos(an) + .3;
-            const vl = Math.hypot(vx, vy); vx /= vl; vy /= vl;
-            const tl = len * .22 * (1 - t * .5), tn = Math.max(3, Math.round(tl / step));
-            for (let z = 1; z <= tn; z++) needles(qx + vx * tl * z / tn, qy + vy * tl * z / tn, vx, vy, t, s * .0075 * (1 - .4 * z / tn));
-          }
-          px = qx; py = qy;
-        }
-        if (R() < .4) for (let q = 0; q < 2; q++) {                    // снег на ветке
-          const t = .45 + .5 * R(), [sx, sy] = bez(t), rx = s * (.004 + .006 * R()) * (1.2 - .4 * t);
-          clumps.push([sx + (R() - .5) * s * .006, sy - s * .004, rx]);
-        }
-      }
-      x.lineWidth = nw;
-      buckets.forEach((p, b) => { x.strokeStyle = `hsl(${hue + b * .6},${sat}%,${L0 + b * (LR + 8) / 13}%)`; x.stroke(p); });
-      for (const [sx, sy, rx] of clumps) {
-        const sg = x.createLinearGradient(0, sy - rx * .45, 0, sy + rx * .45);
-        sg.addColorStop(0, night ? "#9fb0d4" : "#ffffff"); sg.addColorStop(1, night ? "#4a5f8c" : "#b6c9e2");
-        x.fillStyle = sg; x.beginPath(); x.ellipse(sx, sy, rx, rx * .38, 0, 0, 7); x.ellipse(sx + rx * .7, sy + rx * .12, rx * .55, rx * .25, 0, 0, 7); x.fill();
-      }
-    }
-
-    // игрушки: стеклянные шары, сосульки, золотые шишки
-    const toyCols = ["#c8102e", "#d9a21b", "#1f5fbf", "#c4c8d2", "#2e8b57", "#8e3fb0"].map(hexRgb);
     const dim = c => night ? mixRgb(c, [8, 14, 36], .6) : c;
-    const spots = [];
-    for (let tries = 0; spots.length < 30 && tries < 600; tries++) {
-      const u = .14 + R() * .72, px = cx + (R() * 2 - 1) * cone(u) * .75, py = Y(u);
-      if (spots.every(([qx, qy]) => Math.hypot(qx - px, qy - py) > s * .075)) spots.push([px, py]);
-    }
-    spots.forEach(([px, py], i) => {
-      const kind = i % 6 === 5 ? "icicle" : i % 6 === 4 ? "cone" : "ball";
-      x.strokeStyle = night ? "rgba(150,160,190,.4)" : "rgba(220,220,230,.8)"; x.lineWidth = Math.max(1, s * .0012);
-      x.beginPath(); x.moveTo(px, py - s * .03); x.lineTo(px, py - s * .012); x.stroke();
-      if (kind === "ball") {
-        const r = s * (.015 + .009 * R()), c = dim(toyCols[i % toyCols.length]), cy = py + r * .3;
-        x.fillStyle = night ? "#3a3f4c" : "#b8bcc6"; x.fillRect(px - r * .28, cy - r * 1.18, r * .56, r * .3);
-        const bg = x.createRadialGradient(px - r * .35, cy - r * .35, r * .05, px, cy, r);
-        bg.addColorStop(0, css(mixRgb(c, [255, 255, 255], night ? .25 : .65))); bg.addColorStop(.35, css(c)); bg.addColorStop(1, css(mixRgb(c, [0, 0, 0], .6)));
-        x.fillStyle = bg; x.beginPath(); x.arc(px, cy, r, 0, 7); x.fill();
-        x.fillStyle = night ? "rgba(200,215,255,.25)" : "rgba(255,255,255,.85)";
-        x.beginPath(); x.ellipse(px - r * .38, cy - r * .42, r * .2, r * .12, -.6, 0, 7); x.fill();
-      } else if (kind === "icicle") {
-        const h = s * .065, w = s * .009, ig = x.createLinearGradient(px - w, 0, px + w, 0);
-        ig.addColorStop(0, night ? "#3d4a66" : "#c9dcf0"); ig.addColorStop(.45, night ? "#8fa0c4" : "#ffffff"); ig.addColorStop(1, night ? "#27324d" : "#9db6d4");
-        x.fillStyle = ig; x.beginPath(); x.moveTo(px - w, py - s * .012); x.lineTo(px + w, py - s * .012); x.lineTo(px, py - s * .012 + h); x.closePath(); x.fill();
-        x.strokeStyle = night ? "rgba(160,180,220,.35)" : "rgba(255,255,255,.9)"; x.lineWidth = Math.max(1, s * .0012);
-        for (let q = 1; q < 5; q++) { const yy = py - s * .012 + h * q / 6, ww = w * (1 - q / 6); x.beginPath(); x.moveTo(px - ww, yy); x.lineTo(px + ww, yy + h * .06); x.stroke(); }
-      } else {
-        const r = s * .013, cy = py + r * .6, cg = x.createLinearGradient(px - r, 0, px + r, 0);
-        const gold = night ? ["#4a3a14", "#8a6e2a", "#3a2c0c"] : ["#a87a12", "#ffe08a", "#8a5e08"];
-        cg.addColorStop(0, gold[0]); cg.addColorStop(.4, gold[1]); cg.addColorStop(1, gold[2]);
-        x.fillStyle = cg; x.beginPath(); x.ellipse(px, cy, r * .75, r * 1.35, 0, 0, 7); x.fill();
-        x.strokeStyle = night ? "rgba(20,14,4,.6)" : "rgba(110,70,5,.7)"; x.lineWidth = Math.max(1, s * .0013);
-        for (let q = 0; q < 4; q++) { const yy = cy - r * .9 + q * r * .55; x.beginPath(); x.arc(px, yy, r * .7, .3, Math.PI - .3); x.stroke(); }
+    this.sparkles = [];
+    if (pic) {
+      // ёлка-картинка: верхушка ровно под пикой, ночью притемнена в синеву. Блёстки садятся на светлые серебряные места
+      const im = this.imgs.tree, th = s, tw = th * im.width / im.height, tx = cx - tw * .491;
+      this.sprite(x, im, tx, topY, tw, th, night);
+      const d = x.getImageData(Math.round(tx), Math.round(topY), Math.round(tw), Math.round(th)), dw = d.width;
+      for (let tries = 0; tries < 6000 && this.sparkles.length < 90; tries++) {
+        const qx = Math.floor(R() * dw), qy = Math.floor(R() * d.height), o = (qy * dw + qx) * 4, [r, g, b, al] = [d.data[o], d.data[o + 1], d.data[o + 2], d.data[o + 3]];
+        const hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+        if (al > 200 && hi > (night ? 100 : 205) && hi - lo < 40) this.sparkles.push({ x: tx + qx, y: topY + qy, f: 2 + R() * 5, ph: R() * 7 });
       }
-    });
+    } else {
+    const tr = x.createLinearGradient(cx - s * .035, 0, cx + s * .035, 0);
+      tr.addColorStop(0, night ? "#1e130c" : "#4a2d18"); tr.addColorStop(.4, night ? "#3a2618" : "#7a5030"); tr.addColorStop(1, night ? "#140c07" : "#3a2210");
+      x.fillStyle = tr; x.fillRect(cx - s * .032, Y(.84), s * .064, baseY - Y(.84) - s * .005);
+      const TIERS = 7, step = s * .0042, nw = Math.max(1, s * .0021);
+      for (let i = TIERS - 1; i >= 0; i--) {
+        const ut = .015 + .87 * (i / TIERS) * .97, ub = Math.min(.92, .02 + .87 * (i + 1) / TIERS + .075);
+        const yt = Y(ut), yb = Y(ub), th = yb - yt, hw = cone(ub) + s * .015;
+        // плотная тёмная сердцевина, чтобы сквозь ёлку не просвечивало небо
+        x.beginPath(); x.moveTo(cx, yt - th * .04);
+        x.quadraticCurveTo(cx - hw * .5, yt + th * .55, cx - hw * .8, yb - th * .14);
+        x.quadraticCurveTo(cx, yb + th * .02, cx + hw * .8, yb - th * .14);
+        x.quadraticCurveTo(cx + hw * .5, yt + th * .55, cx, yt - th * .04);
+        x.fillStyle = `hsl(${hue},${sat}%,${L0 * (night ? .85 : 1.3)}%)`; x.fill();
+        const buckets = Array.from({ length: 14 }, () => new Path2D()), clumps = [];
+        const nb = Math.round(24 + 10 * i), br = [];
+        for (let j = 0; j < nb; j++) br.push({ a: R() * 2 - 1, d: R() });
+        br.sort((p, q) => p.d - q.d);
+        for (const { a, d } of br) {
+          const ox = cx + a * hw * .1, oy = yt + th * (.04 + .3 * R()) + th * .1 * Math.abs(a);
+          const tx = cx + a * hw * (.78 + .24 * R()), ty = yb - th * (.05 + .2 * R()) * (1 - .4 * Math.abs(a));
+          const kx = ox + (tx - ox) * .5, ky = oy + (ty - oy) * .12 - th * .1;
+          const bez = t => [(1 - t) * (1 - t) * ox + 2 * t * (1 - t) * kx + t * t * tx, (1 - t) * (1 - t) * oy + 2 * t * (1 - t) * ky + t * t * ty];
+          const len = Math.hypot(tx - ox, ty - oy), n = Math.max(6, Math.round(len / step));
+          const needles = (px, py, dx, dy, t, nl) => {
+            for (const sgn of [1, -1]) {
+              const an = sgn * (.95 + .25 * R());
+              let ex = dx * Math.cos(an) - dy * Math.sin(an), ey = dx * Math.sin(an) + dy * Math.cos(an) + .45;
+              const el = Math.hypot(ex, ey); ex /= el; ey /= el;
+              const side = night ? (px - cx) / hw * 3 : -(px - cx) / hw * 6;
+              const lt = (.2 + .8 * d) * LR + side + 5 * t + (ey < 0 ? 3 : 0) + (R() - .5) * 5;
+              const b = clamp(Math.round(lt / (LR + 8) * 13), 0, 13);
+              buckets[b].moveTo(px, py); buckets[b].lineTo(px + ex * nl, py + ey * nl);
+            }
+          };
+          let [px, py] = bez(0);
+          for (let q = 1; q <= n; q++) {
+            const t = q / n, [qx, qy] = bez(t), dl = Math.hypot(qx - px, qy - py) || 1, dx = (qx - px) / dl, dy = (qy - py) / dl;
+            needles(qx, qy, dx, dy, t, s * (.009 + .006 * R()) * (1 - .3 * t));
+            if (q % 6 === 3 && t > .15 && t < .85) {                       // боковая веточка
+              const sg = R() < .5 ? 1 : -1, an = sg * (.6 + .3 * R());
+              let vx = dx * Math.cos(an) - dy * Math.sin(an), vy = dx * Math.sin(an) + dy * Math.cos(an) + .3;
+              const vl = Math.hypot(vx, vy); vx /= vl; vy /= vl;
+              const tl = len * .22 * (1 - t * .5), tn = Math.max(3, Math.round(tl / step));
+              for (let z = 1; z <= tn; z++) needles(qx + vx * tl * z / tn, qy + vy * tl * z / tn, vx, vy, t, s * .0075 * (1 - .4 * z / tn));
+            }
+            px = qx; py = qy;
+          }
+          if (R() < .4) for (let q = 0; q < 2; q++) {                    // снег на ветке
+            const t = .45 + .5 * R(), [sx, sy] = bez(t), rx = s * (.004 + .006 * R()) * (1.2 - .4 * t);
+            clumps.push([sx + (R() - .5) * s * .006, sy - s * .004, rx]);
+          }
+        }
+        x.lineWidth = nw;
+        buckets.forEach((p, b) => { x.strokeStyle = `hsl(${hue + b * .6},${sat}%,${L0 + b * (LR + 8) / 13}%)`; x.stroke(p); });
+        for (const [sx, sy, rx] of clumps) {
+          const sg = x.createLinearGradient(0, sy - rx * .45, 0, sy + rx * .45);
+          sg.addColorStop(0, night ? "#9fb0d4" : "#ffffff"); sg.addColorStop(1, night ? "#4a5f8c" : "#b6c9e2");
+          x.fillStyle = sg; x.beginPath(); x.ellipse(sx, sy, rx, rx * .38, 0, 0, 7); x.ellipse(sx + rx * .7, sy + rx * .12, rx * .55, rx * .25, 0, 0, 7); x.fill();
+        }
+      }
+  
+      // игрушки: стеклянные шары, сосульки, золотые шишки
+      const toyCols = ["#c8102e", "#d9a21b", "#1f5fbf", "#c4c8d2", "#2e8b57", "#8e3fb0"].map(hexRgb);
+      const spots = [];
+      for (let tries = 0; spots.length < 30 && tries < 600; tries++) {
+        const u = .14 + R() * .72, px = cx + (R() * 2 - 1) * cone(u) * .75, py = Y(u);
+        if (spots.every(([qx, qy]) => Math.hypot(qx - px, qy - py) > s * .075)) spots.push([px, py]);
+      }
+      spots.forEach(([px, py], i) => {
+        const kind = i % 6 === 5 ? "icicle" : i % 6 === 4 ? "cone" : "ball";
+        x.strokeStyle = night ? "rgba(150,160,190,.4)" : "rgba(220,220,230,.8)"; x.lineWidth = Math.max(1, s * .0012);
+        x.beginPath(); x.moveTo(px, py - s * .03); x.lineTo(px, py - s * .012); x.stroke();
+        if (kind === "ball") {
+          const r = s * (.015 + .009 * R()), c = dim(toyCols[i % toyCols.length]), cy = py + r * .3;
+          x.fillStyle = night ? "#3a3f4c" : "#b8bcc6"; x.fillRect(px - r * .28, cy - r * 1.18, r * .56, r * .3);
+          const bg = x.createRadialGradient(px - r * .35, cy - r * .35, r * .05, px, cy, r);
+          bg.addColorStop(0, css(mixRgb(c, [255, 255, 255], night ? .25 : .65))); bg.addColorStop(.35, css(c)); bg.addColorStop(1, css(mixRgb(c, [0, 0, 0], .6)));
+          x.fillStyle = bg; x.beginPath(); x.arc(px, cy, r, 0, 7); x.fill();
+          x.fillStyle = night ? "rgba(200,215,255,.25)" : "rgba(255,255,255,.85)";
+          x.beginPath(); x.ellipse(px - r * .38, cy - r * .42, r * .2, r * .12, -.6, 0, 7); x.fill();
+        } else if (kind === "icicle") {
+          const h = s * .065, w = s * .009, ig = x.createLinearGradient(px - w, 0, px + w, 0);
+          ig.addColorStop(0, night ? "#3d4a66" : "#c9dcf0"); ig.addColorStop(.45, night ? "#8fa0c4" : "#ffffff"); ig.addColorStop(1, night ? "#27324d" : "#9db6d4");
+          x.fillStyle = ig; x.beginPath(); x.moveTo(px - w, py - s * .012); x.lineTo(px + w, py - s * .012); x.lineTo(px, py - s * .012 + h); x.closePath(); x.fill();
+          x.strokeStyle = night ? "rgba(160,180,220,.35)" : "rgba(255,255,255,.9)"; x.lineWidth = Math.max(1, s * .0012);
+          for (let q = 1; q < 5; q++) { const yy = py - s * .012 + h * q / 6, ww = w * (1 - q / 6); x.beginPath(); x.moveTo(px - ww, yy); x.lineTo(px + ww, yy + h * .06); x.stroke(); }
+        } else {
+          const r = s * .013, cy = py + r * .6, cg = x.createLinearGradient(px - r, 0, px + r, 0);
+          const gold = night ? ["#4a3a14", "#8a6e2a", "#3a2c0c"] : ["#a87a12", "#ffe08a", "#8a5e08"];
+          cg.addColorStop(0, gold[0]); cg.addColorStop(.4, gold[1]); cg.addColorStop(1, gold[2]);
+          x.fillStyle = cg; x.beginPath(); x.ellipse(px, cy, r * .75, r * 1.35, 0, 0, 7); x.fill();
+          x.strokeStyle = night ? "rgba(20,14,4,.6)" : "rgba(110,70,5,.7)"; x.lineWidth = Math.max(1, s * .0013);
+          for (let q = 0; q < 4; q++) { const yy = cy - r * .9 + q * r * .55; x.beginPath(); x.arc(px, yy, r * .7, .3, Math.PI - .3); x.stroke(); }
+        }
+      });
+    }
 
     // мишура: пушистые серебряные и золотые полосы, в них блестят искры
-    this.sparkles = [];
     // фестон висит как попало, как вешают дома: ряд наклонён, концы не доходят до края по-разному,
     // точки подвеса в случайных местах, провисы разной глубины и самая низкая точка не посередине
     const festoon = (u, cb) => {
@@ -2602,7 +2615,7 @@ const yolka = {
       cb(pts);
     };
     const tinselCols = night ? ["#4b5367", "#353c4e", "#6c5c3a", "#5d6680"] : ["#e9eef6", "#aeb9c9", "#ffffff", "#f0cf72", "#cfd7e3"];
-    for (let j = 0; j < 5; j++) festoon(.22 + j * .135 + (R() - .5) * .05, pts => {
+    if (!pic) for (let j = 0; j < 5; j++) festoon(.22 + j * .135 + (R() - .5) * .05, pts => {
       x.lineWidth = Math.max(1, s * .0016);
       for (let q = 1; q < pts.length; q++) {
         const [ax, ay] = pts[q - 1], [bx, by] = pts[q], dd = Math.hypot(bx - ax, by - ay), n = Math.ceil(dd / (s * .002));
@@ -2708,11 +2721,19 @@ const yolka = {
       x.beginPath(); x.ellipse(gx + w * .22 + dx * .55, gy - h + dy * .55, w * .14, Math.abs(dy) * .22, 0, 0, 7); x.fill();
       x.beginPath(); x.ellipse(gx + w * .8 + dx * .3, gy - h + dy * .35, w * .09, Math.abs(dy) * .15, 0, 0, 7); x.fill();
     };
+    if (pic) {                                                         // подарки картинкой под ёлкой
+      const im = this.imgs.gifts, gw = s * .52, gh = gw * im.height / im.width;
+      x.save(); x.translate(cx, baseY + s * .02); x.scale(1, .14);
+      const gsh = x.createRadialGradient(0, 0, 0, 0, 0, gw * .6); gsh.addColorStop(0, night ? "rgba(0,4,20,.6)" : "rgba(70,95,140,.42)"); gsh.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = gsh; x.beginPath(); x.arc(0, 0, gw * .6, 0, 7); x.fill(); x.restore();
+      this.sprite(x, im, cx - gw * .48, baseY + s * .035 - gh, gw, gh, night);
+    } else {
     gift(cx - s * .29, s * .13, s * .1, s * .09, "#b3122a", "#f2c641");
     gift(cx + s * .15, s * .12, s * .08, s * .08, "#1f7a4a", "#e02a3c", true);
     gift(cx + s * .04, s * .07, s * .1, s * .06, "#7a2fb0", "#f4d35e", true);
     gift(cx - s * .13, s * .09, s * .06, s * .08, "#2453b5", "#f4f4f4");
     gift(cx + s * .27, s * .075, s * .05, s * .06, "#e86a1a", "#2b62d9", true);
+    }
     this.figures(x, night);
 
     // пика и звезда на макушке
@@ -2740,8 +2761,40 @@ const yolka = {
   },
 
   // Дед Мороз, Снегурочка и снеговик у ёлки. Каждый рисуется в своих единицах: рост = 1, ноги в нуле, вверх — минус
+  // картинка поверх ёлки-холста; ночью притемнена синевой
+  sprite(x, im, dx, dy, dw, dh, night) {
+    if (!night) { x.drawImage(im, dx, dy, dw, dh); return; }
+    const c = canvasOf(dw, dh), q = c.getContext("2d");
+    q.drawImage(im, 0, 0, c.width, c.height);
+    q.globalCompositeOperation = "source-atop"; q.fillStyle = "rgba(10,18,50,.52)"; q.fillRect(0, 0, c.width, c.height);
+    x.drawImage(c, dx, dy, dw, dh);
+  },
+  // картинки ёлки и героев (нарисованы нейросетью в стиле советской открытки, фон вырезан). Грузятся при первом показе сцены
+  loadImages() {
+    if (this.imgs) return;
+    this.imgs = { ready: false }; let n = 0;
+    for (const k of ["tree", "dm", "sneg", "snowman", "gifts"]) {
+      const im = new Image(); this.imgs[k] = im;
+      im.onload = () => { if (++n === 5) { this.imgs.ready = true; this.bv = -1; } };
+      im.src = `yolka-${k}.webp`;
+    }
+  },
+
   figures(x, night) {
     const { s, cx, baseY } = this.G, ground = baseY + s * .035;
+    if (this.imgs && this.imgs.ready) {
+      const put = (im, h, centerX) => { const w = h * im.width / im.height, l = centerX - w / 2; this.sprite(x, im, l, ground - h, w, h, night); return [l, w]; };
+      const shadow = (px, w) => { x.save(); x.translate(px, ground - s * .005); x.scale(1, .15);
+        const g = x.createRadialGradient(0, 0, 0, 0, 0, w); g.addColorStop(0, night ? "rgba(0,4,20,.6)" : "rgba(70,95,140,.4)"); g.addColorStop(1, "rgba(0,0,0,0)");
+        x.fillStyle = g; x.beginPath(); x.arc(0, 0, w, 0, 7); x.fill(); x.restore(); };
+      const dmH = s * .46, dmX = cx - s * .47, snH = s * .36, snX = cx - s * .79, sgH = s * .44, sgX = cx + s * .48;
+      shadow(snX, s * .15); shadow(dmX, s * .16); shadow(sgX, s * .12);
+      put(this.imgs.snowman, snH, snX);
+      const [l, w] = put(this.imgs.dm, dmH, dmX);
+      this.staff = [l + w * .913, ground - dmH * .877, dmH * .033];      // шар на посохе
+      put(this.imgs.sneg, sgH, sgX);
+      return;
+    }
     const C = h => css(night ? mixRgb(hexRgb(h), [10, 16, 40], .55) : hexRgb(h));
     const lin = (x0, y0, x1, y1, st) => { const g = x.createLinearGradient(x0, y0, x1, y1); st.forEach(([o, c]) => g.addColorStop(o, C(c))); return g; };
     const rad = (x0, y0, r0, x1, y1, r1, st) => { const g = x.createRadialGradient(x0, y0, r0, x1, y1, r1); st.forEach(([o, c]) => g.addColorStop(o, C(c))); return g; };

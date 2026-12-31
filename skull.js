@@ -201,7 +201,7 @@ export async function createSkull(canvas, A, calm, onProgress) {
     return g;
   });
 
-  // Дым: пул спрайтов, выходит из трубы, решётки и изо рта
+  // Дым: пул спрайтов, выходит из портов на боку и уходит назад-вверх, мимо лица
   const smokeTex = softTexture("smoke");
   const puffs = [];
   const smokeGroup = new THREE.Group();
@@ -221,9 +221,9 @@ export async function createSkull(canvas, A, calm, onProgress) {
     const d = dir.clone().transformDirection(head.matrixWorld);
     p.vel.copy(d).multiplyScalar(speed).add(new THREE.Vector3(rnd(-0.05, 0.05), rnd(0.05, 0.15), rnd(-0.05, 0.05)));
     p.life = 0;
-    p.max = rnd(1.8, 3.2);
+    p.max = rnd(1.4, 2.4);
     p.size = size;
-    p.grow = rnd(0.25, 0.5);
+    p.grow = rnd(0.08, 0.16);                       // клубы не раздуваются больше головы и не закрывают лицо
     p.spin = rnd(-0.6, 0.6);
     p.s.material.rotation = rnd(0, 6.28);
     p.s.visible = true;
@@ -314,8 +314,8 @@ export async function createSkull(canvas, A, calm, onProgress) {
     smokeAcc += dt * act * (2 + 26 * A.bass + 30 * boost);
     while (smokeAcc >= 1) {
       smokeAcc -= 1;
-      if (Math.random() < 0.65) emit(PIPE, new THREE.Vector3(1, 0.35, -0.2), rnd(0.25, 0.55), rnd(0.05, 0.09));
-      else emit(VENT, new THREE.Vector3(0.9, 0.6, 0), rnd(0.15, 0.35), rnd(0.04, 0.08));
+      if (Math.random() < 0.65) emit(PIPE, new THREE.Vector3(0.8, 0.5, -0.7), rnd(0.25, 0.5), rnd(0.04, 0.07));
+      else emit(VENT, new THREE.Vector3(0.7, 0.7, -0.5), rnd(0.15, 0.3), rnd(0.03, 0.06));
     }
     const smokeTint = 0.35 + 0.4 * act + 0.8 * fire;
     for (const p of puffs) {

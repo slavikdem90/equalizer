@@ -2575,7 +2575,7 @@ const yolka = {
       if (!this.clouds.length) for (let i = 0; i < 5; i++) this.clouds.push({ x: R() * 1.4 - .2, y: .05 + R() * .25, s: .6 + R() * .8, v: .004 + R() * .007, sprite: balloons.cloud() });
     }
 
-    /* пейзаж: дальние холмы, панельные дома, ближние холмы с ёлочками, снег под ёлкой */
+    /* пейзаж: заснеженный лес в три плана с дымкой, берёзы, сугробы по краям, полянка под ёлкой */
     const land = this.land = canvasOf(W, H), l = land.getContext("2d");
     const hill = (y0, amp, f, ph, fill, rim) => {
       l.beginPath(); l.moveTo(0, H);
@@ -2583,49 +2583,100 @@ const yolka = {
       l.lineTo(W, H); l.closePath(); l.fillStyle = fill; l.fill();
       if (rim) { l.strokeStyle = rim; l.lineWidth = 2 * dpr; l.stroke(); }
     };
-    if (night) hill(H * .70, H * .018, 5, 1, "#131f42");
-    else {
-      hill(H * .69, H * .02, 5, 1, "#9fb9d8");
-      hill(H * .715, H * .012, 9, 2, "#6f8ea6");                        // дальний лес голубой дымкой
-    }
-    // дома: панельки с окнами, ночью часть окон горит
-    const houseBase = H * .78;
-    for (let x = -W * .02; x < W; ) {
-      const bw = W * (.045 + R() * .05), bh = H * (.06 + R() * .1), gap = W * (.006 + R() * .03);
-      if (R() < .85) {
-        const hx = x, hy = houseBase - bh;
-        const body = night ? css(mixRgb([11, 20, 48], [26, 34, 66], R())) : ["#d9d2c3", "#c9cdd5", "#e2d7c1", "#cfc6b8"][Math.floor(R() * 4)];
-        l.fillStyle = body; l.fillRect(hx, hy, bw, bh);
-        if (!night) { l.fillStyle = "rgba(90,110,140,.22)"; l.fillRect(hx + bw * .7, hy, bw * .3, bh); }
-        const cell = Math.max(3 * dpr, s * .016), cols = Math.max(2, Math.floor(bw / cell)), rows = Math.max(2, Math.floor(bh / cell));
-        const cw = bw / cols, chh = bh / rows;
-        for (let r = 0; r < rows - .5; r++) for (let c = 0; c < cols; c++) {
-          let col;
-          if (night) col = R() < .3 ? ["#ffcf6b", "#ffb347", "#fff0b0", "#ffd890"][Math.floor(R() * 4)] : "#0f1a38";
-          else col = R() < .15 ? "#e9eef3" : "#5d7a96";
-          l.fillStyle = col; l.fillRect(hx + c * cw + cw * .28, hy + r * chh + chh * .3, cw * .44, chh * .42);
-        }
-        l.fillStyle = night ? "#8295bf" : "#ffffff"; l.fillRect(hx - 1, hy - s * .004, bw + 2, s * .005);   // снег на крыше
-      }
-      x += bw + gap;
-    }
-    hill(H * .80, H * .014, 6, 3, night ? "#213565" : "#eef4fa", night ? "#4a64a2" : "#ffffff");
-    const fir = (fx, fy, h) => {                                       // маленькие ёлочки на холмах
-      for (let q = 0; q < 3; q++) {
-        const w = h * (.42 - q * .1), y0 = fy - h * (.3 + q * .27);
-        l.beginPath(); l.moveTo(fx, y0 - h * .38); l.lineTo(fx + w, y0 + h * .12); l.lineTo(fx - w, y0 + h * .12); l.closePath();
-        l.fillStyle = night ? "#0b1735" : "#2c5848"; l.fill();
-        l.beginPath(); l.moveTo(fx, y0 - h * .38); l.lineTo(fx + w * .45, y0 - h * .12); l.lineTo(fx - w * .3, y0 - h * .1); l.closePath();
-        l.fillStyle = night ? "rgba(120,145,200,.7)" : "rgba(255,255,255,.95)"; l.fill();
+    // ель: ярусы с опущенными лапами, на каждом ярусе шапка снега; свет днём слева (солнце), ночью справа (луна)
+    const lightL = !night;
+    const firTree = (fx, fy, h, P) => {
+      const n = 6 + Math.floor(R() * 4), w0 = h * (.26 + R() * .08), lean = (R() - .5) * h * .015;
+      l.fillStyle = P.trunk; l.fillRect(fx - h * .018, fy - h * .14, h * .036, h * .14);
+      for (let q = 0; q < n; q++) {
+        const yt = fy - h + q / n * h * .86, yb = fy - h + Math.min(1, (q + 1.5) / n) * h * .86, th = yb - yt;
+        const hw = w0 * (.12 + .88 * Math.pow((q + 1) / n, .85)) * (.9 + .2 * R()), tx = fx + lean * (n - q) / n;
+        const k = 3 + Math.floor(hw / (h * .04)), tips = [];
+        for (let i = 0; i <= k; i++) { const u = i / k; tips.push([tx - hw + 2 * hw * u, yb - th * .1 * Math.sin(u * Math.PI) + (R() - .5) * th * .12]); }
+        const tier = () => { l.beginPath(); l.moveTo(tx, yt); for (let i = 0; i <= k; i++) { const [px, py] = tips[i];
+          if (i) l.quadraticCurveTo((tips[i - 1][0] + px) / 2, Math.max(tips[i - 1][1], py) - th * .16, px, py); else l.lineTo(px, py); } l.closePath(); };
+        tier(); l.fillStyle = P.body; l.fill();
+        l.save(); tier(); l.clip();                                      // теневая сторона
+        l.fillStyle = P.shade; l.beginPath(); l.moveTo(tx, yt); l.lineTo(tx + (lightL ? 1 : -1) * hw * 1.2, yb + th); l.lineTo(tx + (lightL ? 1 : -1) * hw * .1, yb + th); l.closePath(); l.fill();
+        l.restore();
+        // снег лежит на верхней стороне лап волнистой шапкой
+        l.beginPath(); l.moveTo(tx, yt - th * .02);
+        const sw = hw * (.7 + .2 * R()), sy = yt + th * (.5 + .1 * R());
+        l.quadraticCurveTo(tx - sw * .4, yt + th * .25, tx - sw, sy);
+        for (let i = 1; i <= 4; i++) { const u = i / 4, px = tx - sw + 2 * sw * u; l.quadraticCurveTo(px - sw * .25, sy - th * (.08 + .1 * R()), px, sy - th * .05 * Math.sin(u * Math.PI) + (R() - .5) * th * .06); }
+        l.quadraticCurveTo(tx + sw * .4, yt + th * .25, tx, yt - th * .02); l.closePath();
+        const sg = l.createLinearGradient(tx + (lightL ? -sw : sw), 0, tx + (lightL ? sw : -sw), 0);
+        sg.addColorStop(0, P.snow); sg.addColorStop(1, P.snowSh); l.fillStyle = sg; l.fill();
       }
     };
-    for (let i = 0; i < 34; i++) { const fx = R() * W; fir(fx, H * (.80 + R() * .03) + H * .012 * Math.sin(fx / W * 6 + 3), s * (.03 + R() * .045)); }
+    const birch = (bx, by, h, P) => {                                   // белая берёза с чёрными штрихами и голой кроной
+      const w = h * .018;
+      l.fillStyle = P.bark; l.fillRect(bx - w / 2, by - h, w, h);
+      l.fillStyle = P.mark; for (let y = by - h; y < by; y += h * (.03 + R() * .05)) l.fillRect(bx - w / 2 + (R() < .5 ? 0 : w * .4), y, w * (.4 + R() * .3), h * .008);
+      l.strokeStyle = P.twig; l.lineWidth = Math.max(1, w * .3); l.beginPath();
+      for (let i = 0; i < 14; i++) { const y0 = by - h * (.45 + .55 * R()), sg = R() < .5 ? -1 : 1, len = h * (.08 + .14 * R());
+        l.moveTo(bx, y0); l.quadraticCurveTo(bx + sg * len * .5, y0 - len * .5, bx + sg * len, y0 - len * .2 + R() * len * .3); }
+      l.stroke();
+    };
+    const PAL = night ? [
+      { body: "#1b2c5a", shade: "rgba(8,14,40,.35)", snow: "#5f74a8", snowSh: "#3a4d80", trunk: "#141c38" },
+      { body: "#102048", shade: "rgba(4,8,28,.45)", snow: "#8ea3d4", snowSh: "#4b6099", trunk: "#0c1430", bark: "#9aa8cc", mark: "#1b2547", twig: "rgba(150,165,205,.5)" },
+      { body: "#0a1636", shade: "rgba(2,5,20,.5)", snow: "#b4c4ea", snowSh: "#5a6fa8", trunk: "#080e24" },
+    ] : [
+      { body: "#86a9c6", shade: "rgba(60,90,130,.25)", snow: "#eef5fc", snowSh: "#bcd0e6", trunk: "#6f8fae" },
+      { body: "#3d6b66", shade: "rgba(15,40,50,.35)", snow: "#ffffff", snowSh: "#b9cde4", trunk: "#4a3a30", bark: "#f4f2ec", mark: "#2b2b2b", twig: "rgba(90,70,60,.6)" },
+      { body: "#24504a", shade: "rgba(5,25,30,.4)", snow: "#ffffff", snowSh: "#a9c0dc", trunk: "#3b2c22" },
+    ];
+    if (night) hill(H * .66, H * .02, 5, 1, "#131f42");
+    else hill(H * .66, H * .022, 5, 1, "#a9c3dd");
+    // дальний лес: сплошная стена елей в дымке
+    for (let i = 0; i < 150; i++) { const fx = R() * W * 1.04 - W * .02; firTree(fx, H * (.73 + .02 * R()), s * (.08 + .09 * R()), PAL[0]); }
+    g = l.createLinearGradient(0, H * .6, 0, H * .76);                 // дымка поверх дальнего леса
+    g.addColorStop(0, night ? "rgba(29,45,92,0)" : "rgba(220,236,251,0)"); g.addColorStop(1, night ? "rgba(29,45,92,.55)" : "rgba(220,236,251,.6)");
+    l.fillStyle = g; l.fillRect(0, H * .55, W, H * .22);
+    hill(H * .755, H * .01, 7, 2, night ? "#2a4075" : "#e4eef8");
+    // средний план: ели и берёзы, у центра ниже, чтобы ёлка читалась
+    const mid = [];
+    for (let i = 0; i < 70; i++) { const fx = R() * W * 1.04 - W * .02, near = Math.abs(fx - cx) / (s * .6);
+      mid.push([fx, H * (.79 + .015 * R()), s * (.13 + .13 * R()) * (near < 1 ? .65 + .35 * near : 1), R() < .13]); }
+    mid.sort((p, q) => p[1] - q[1]).forEach(([fx, fy, h, isB]) => isB ? birch(fx, fy, h * 1.15, PAL[1]) : firTree(fx, fy, h, PAL[1]));
+    hill(H * .80, H * .012, 6, 3, night ? "#33497f" : "#f2f7fc", night ? "#5670b0" : "#ffffff");
+    // ближние высокие ели только по краям
+    for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const fx = side < 0 ? W * (.01 + .15 * R()) : W * (.84 + .15 * R());
+      if (Math.abs(fx - cx) < s * .62) continue;
+      firTree(fx, H * (.84 + .03 * R()), s * (.32 + .22 * R()), PAL[2]);
+    }
     l.beginPath(); l.moveTo(0, H);
     for (let x = 0; x <= W + 8; x += W / 60) l.lineTo(x, H * .865 + H * .006 * Math.sin(x / W * 7 + 1));
     l.lineTo(W, H); l.closePath();
     g = l.createLinearGradient(0, H * .86, 0, H);
     if (night) { g.addColorStop(0, "#4d66a3"); g.addColorStop(1, "#1a2a52"); } else { g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#dbe6f3"); }
     l.fillStyle = g; l.fill();
+    // сугробы: мягкие холмы снега с тенью и светлой кромкой, большие по краям, маленькие ближе к полянке
+    const drift = (dx, w, top, hump) => {                             // купол снега растёт от нижнего края экрана
+      const base = H + 2, h = base - top, px = dx + (R() - .5) * w * .3;
+      l.beginPath(); l.moveTo(dx - w, base);
+      l.bezierCurveTo(dx - w * .7, base - h * .15, px - w * .6, top, px, top);
+      if (hump) { const hx = px + w * .45, ht = top + h * .22;          // второй горб пониже
+        l.bezierCurveTo(px + w * .22, top, hx - w * .2, ht, hx, ht);
+        l.bezierCurveTo(hx + w * .25, ht, dx + w * .8, base - h * .3, dx + w, base); }
+      else l.bezierCurveTo(px + w * .6, top, dx + w * .7, base - h * .15, dx + w, base);
+      l.closePath();
+      const dg = l.createLinearGradient(dx + (lightL ? -w : w) * .5, top, dx + (lightL ? w : -w) * .4, base);
+      if (night) { dg.addColorStop(0, "#7489bd"); dg.addColorStop(.5, "#4b62a0"); dg.addColorStop(1, "#2a3e74"); }
+      else { dg.addColorStop(0, "#ffffff"); dg.addColorStop(.55, "#eef4fb"); dg.addColorStop(1, "#bccfe6"); }
+      l.fillStyle = dg; l.fill();
+      l.save(); l.clip(); l.strokeStyle = night ? "rgba(170,190,235,.45)" : "rgba(255,255,255,.9)"; l.lineWidth = Math.max(2, h * .035); l.stroke(); l.restore();
+    };
+    // [x в долях ширины, полуширина, верх в долях высоты, второй горб]; дальние раньше, чтобы ближние их перекрывали
+    const DR = [[.2, .1, .925, 0], [.8, .1, .93, 0], [.31, .06, .955, 0], [.69, .06, .96, 0],
+                [.0, .2, .73, 1], [1.0, .19, .75, 1], [.12, .13, .87, 0], [.9, .12, .88, 0]];
+    for (const [fx, fw, ft, hump] of DR) {
+      const dx = W * fx, w = W * fw;
+      if (Math.abs(dx - cx) - w * .5 < s * .4) continue;                 // полянка под ёлкой свободна
+      drift(dx, w, H * Math.max(ft, .68), hump && (fx < .5 ? hump : hump));
+    }
     l.save(); l.translate(cx + (night ? -s * .05 : s * .08), baseY); l.scale(1, .13);   // тень под ёлкой
     g = l.createRadialGradient(0, 0, 0, 0, 0, s * .5);
     g.addColorStop(0, night ? "rgba(5,10,30,.6)" : "rgba(90,120,175,.42)"); g.addColorStop(1, "rgba(0,0,0,0)");

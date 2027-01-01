@@ -342,7 +342,7 @@ export async function createSkull(canvas, A, calm, onProgress) {
 
     // Если не успеваем, снижаем разрешение
     slow += (dt * 1000 - slow) * follow(dt, 0.5);
-    slowFor = slow > 28 ? slowFor + dt : 0;
+    slowFor = slow > 20 ? slowFor + dt : 0;                 // меньше 50 кадров — постепенно снижаем разрешение
     if (slowFor > 1.2 && pixelRatio > 0.75) { pixelRatio *= 0.8; slowFor = 0; resize(); }
 
     composer.render(dt);
